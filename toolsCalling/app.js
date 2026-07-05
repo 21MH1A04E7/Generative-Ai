@@ -1,25 +1,31 @@
 import Groq from "groq-sdk";
 import dotenv from "dotenv"
 dotenv.config()
+import tavilyService from "./tavily.js";
+
+
+
 
 const groq = new Groq({
   apiKey: process.env.GROQ_API_KEY
 });
 
 export async function main() {
-  const completion = await groq.chat.completions.create({
-    model: "llama-3.3-70b-versatile",
-    temperature: 0,
-    messages: [
+  let  message= [
       {
         role: "system",
         content: "you are adi",
       },
       {
         role: "user",
-        content: "when was the iphone 17 lunch",
+        content: "current government in westbangal",
       },
-    ],
+    ]
+
+  const completion = await groq.chat.completions.create({
+    model: "llama-3.3-70b-versatile",
+    temperature: 0,
+    messages: message,
     "tools": [
       {
         "type": "function",
@@ -44,6 +50,9 @@ export async function main() {
   
   const toolCalls=completion.choices[0].message.tool_calls
 
+  //assistant message
+  message.push(completion.choices[0].message)
+
   if(!toolCalls){
     console.log(`Assistant: ${completion.choices[0].message.content}`)
     return ;
@@ -55,16 +64,53 @@ export async function main() {
     const functionParams=tool.function.arguments
     if(functionName=='webSearch'){
       const toolsResult=await webSearch(JSON.parse(functionParams))
-      console.log('tools reulst:',toolsResult)
+
+      message.push({
+        tool_call_id:tool.id,
+        role:'tool',
+        name:functionName,
+        content:toolsResult
+      })
+      // console.log('tools reulst:',toolsResult)
     }
   }
-  // console.log(completion.choices[0]?.message || "");
-  // console.log(JSON.stringify(completion.choices[0].message,null,2))
+
+  const completion2 = await groq.chat.completions.create({
+    model: "llama-3.3-70b-versatile",
+    temperature: 0,
+    messages: message,
+    "tools": [
+      {
+        "type": "function",
+        "function": {
+          "name": "webSearch",
+          "description": "Search the latest information and realtime data in the internet",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "query": {
+                "type": "string",
+                "description": "Search query to serach on internet"
+              }
+            },
+            "required": ["query"]
+          }
+        }
+      }
+    ],
+    tool_choice:'auto'
+  });
+  console.log(JSON.stringify(completion2.choices[0].message,null,2));
 }
 
 async function webSearch({query}){
   console.log('calling web search ....')
-  return 'iphone 16 was lunched on 20 september 2024'
+  const tavilyResponse=await tavilyService.search(query)
+  const finalResult=tavilyResponse.results.map(item=>item.content).join('\n');
+
+  // console.log(finalResult)
+  // console.log("tavily response",tavilyResponse)
+  return finalResult
 }
 
 main();
